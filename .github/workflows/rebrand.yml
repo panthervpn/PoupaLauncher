@@ -72,11 +72,44 @@ jobs:
           echo -n "$RESELLER_ID" > app_extraido/assets/assets/rid.txt
           echo -n "$RESELLER_ID" > app_extraido/assets/rid.txt
 
-                    if [ "$APP_TYPE" == "spotify" ] || [ "$APP_TYPE" == "youtube" ]; then
+          if [ "$APP_TYPE" == "spotify" ] || [ "$APP_TYPE" == "youtube" ]; then
             echo -n "$PANEL_URL" > app_extraido/assets/assets/panel_url.txt
             echo -n "$PANEL_URL" > app_extraido/assets/panel_url.txt
+            echo "NEW_VC=0" >> "$GITHUB_ENV"
+            echo "NEW_VN=" >> "$GITHUB_ENV"
             echo "DEBUG: Modo $APP_TYPE - rid.txt ($RESELLER_ID) e panel_url.txt injetados"
           else
+            CUR_VC=$(grep -E '^[[:space:]]*versionCode:' app_extraido/apktool.yml | head -n1 | sed -E "s/.*versionCode:[[:space:]]*'?([0-9]+)'?.*/\1/")
+            if [ -z "$CUR_VC" ]; then CUR_VC=106; fi
+            RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+            NEW_VC=$((CUR_VC + RUN_NUM))
+            NEW_VN="v$(date -u +%Y%m%d-%H%M)"
+            NEW_VC_HEX=$(printf '0x%x' "$NEW_VC")
+
+            sed -i -E "s|^([[:space:]]*versionCode:[[:space:]]*).*|\1'${NEW_VC}'|" app_extraido/apktool.yml
+            sed -i -E "s|^([[:space:]]*versionName:[[:space:]]*).*|\1'${NEW_VN}'|" app_extraido/apktool.yml
+
+            for SMALI_FILE in $(find app_extraido -path "*/x6/g.smali"); do
+              python3 -c '
+import re, sys
+path, new_hex = sys.argv[1], sys.argv[2]
+with open(path, "r", encoding="utf-8") as f:
+    txt = f.read()
+pattern = r"(const(?:/16|/high16)?\s+v4,\s+0x[0-9a-fA-F]+)(\s+(?:\.line\s+\d+\s+)*invoke-static\s+\{v4\},\s+Lcom/th/launcher/data/network/PanelApiClient;->checkLauncherUpdateHttp\(I\)Ll6/c;)"
+new_txt, count = re.subn(pattern, r"const v4, " + new_hex + r"\2", txt, count=1)
+if count == 0:
+    print("ERRO: chamada checkLauncherUpdateHttp nao encontrada em " + path, file=sys.stderr)
+    sys.exit(1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(new_txt)
+print(f"DEBUG: {path} atualizado para const v4, {new_hex}")
+' "$SMALI_FILE" "$NEW_VC_HEX"
+            done
+
+            echo "NEW_VC=$NEW_VC" >> "$GITHUB_ENV"
+            echo "NEW_VN=$NEW_VN" >> "$GITHUB_ENV"
+            echo "DEBUG: NEW_VC=$NEW_VC ($NEW_VC_HEX) NEW_VN=$NEW_VN"
+
             ASSETS=$(curl -s -H "X-Auth-Token: $REBRAND_TOKEN" "$PANEL_URL?action=get_rebrand_assets&reseller_id=$RESELLER_ID")
             APP_NAME_REMOTE=$(echo "$ASSETS" | jq -r '.app_name // empty')
             LOGO_B64=$(echo "$ASSETS" | jq -r '.logo_b64 // empty')
@@ -171,10 +204,10 @@ jobs:
               LINK="https://github.com/${GITHUB_USER}/${GITHUB_REPO}/releases/download/rebrand-${RESELLER_ID}/${SAFE_NAME}.apk"
             fi
             curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
-              -d "{\"reseller_id\":\"${RESELLER_ID}\",\"link\":\"${LINK}\",\"app_type\":\"${APP_TYPE}\"}" \
+              -d "{\"reseller_id\":\"${RESELLER_ID}\",\"link\":\"${LINK}\",\"app_type\":\"${APP_TYPE}\",\"version_code\":${NEW_VC:-0},\"version_name\":\"${NEW_VN}\"}" \
               "$PANEL_URL?action=set_rebrand_link&reseller_id=$RESELLER_ID&app_type=$APP_TYPE"
             curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
-              -d "{\"reseller_id\":\"${RESELLER_ID}\",\"status\":\"done\",\"app_type\":\"${APP_TYPE}\"}" \
+              -d "{\"reseller_id\":\"${RESELLER_ID}\",\"status\":\"done\",\"app_type\":\"${APP_TYPE}\",\"version_code\":${NEW_VC:-0},\"version_name\":\"${NEW_VN}\"}" \
               "$PANEL_URL?action=set_rebrand_status&reseller_id=$RESELLER_ID&app_type=$APP_TYPE"
           else
             curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
