@@ -97,7 +97,23 @@ jobs:
             echo "NEW_VN=$NEW_VN" >> "$GITHUB_ENV"
             echo "DEBUG: NEW_VC=$NEW_VC ($NEW_VC_HEX) NEW_VN=$NEW_VN"
 
-            ASSETS=$(curl -s -H "X-Auth-Token: $REBRAND_TOKEN" "$PANEL_URL?action=get_rebrand_assets&reseller_id=$RESELLER_ID")
+            ASSETS=""
+            for TRY in 1 2 3 4 5 6; do
+              RESP_FILE=$(mktemp)
+              HTTP_CODE=$(curl -sS --max-time 30 -o "$RESP_FILE" -w "%{http_code}" -H "X-Auth-Token: $REBRAND_TOKEN" "$PANEL_URL?action=get_rebrand_assets&reseller_id=$RESELLER_ID" || echo "000")
+              if [ "$HTTP_CODE" = "200" ] && jq -e . "$RESP_FILE" >/dev/null 2>&1; then
+                ASSETS=$(cat "$RESP_FILE")
+                rm -f "$RESP_FILE"
+                break
+              fi
+              echo "AVISO: Tentativa $TRY falhou ao buscar assets (HTTP $HTTP_CODE). Aguardando 5s..."
+              rm -f "$RESP_FILE"
+              sleep 5
+            done
+            if [ -z "$ASSETS" ]; then
+              echo "ERRO: Painel indisponivel (HTTP $HTTP_CODE) ao buscar assets." >&2
+              exit 1
+            fi
             APP_NAME_REMOTE=$(echo "$ASSETS" | jq -r '.app_name // empty')
             LOGO_B64=$(echo "$ASSETS" | jq -r '.logo_b64 // empty')
             WALLPAPER_B64=$(echo "$ASSETS" | jq -r '.wallpaper_b64 // empty')
@@ -190,14 +206,14 @@ jobs:
               if [ -z "$SAFE_NAME" ]; then SAFE_NAME="app"; fi
               LINK="https://github.com/${GITHUB_USER}/${GITHUB_REPO}/releases/download/rebrand-${RESELLER_ID}/${SAFE_NAME}.apk"
             fi
-            curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
+            curl -s --retry 5 --retry-delay 5 --retry-all-errors -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
               -d "{\"reseller_id\":\"${RESELLER_ID}\",\"link\":\"${LINK}\",\"app_type\":\"${APP_TYPE}\",\"version_code\":${NEW_VC:-0},\"version_name\":\"${NEW_VN}\"}" \
               "$PANEL_URL?action=set_rebrand_link&reseller_id=$RESELLER_ID&app_type=$APP_TYPE"
-            curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
+            curl -s --retry 5 --retry-delay 5 --retry-all-errors -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
               -d "{\"reseller_id\":\"${RESELLER_ID}\",\"status\":\"done\",\"app_type\":\"${APP_TYPE}\",\"version_code\":${NEW_VC:-0},\"version_name\":\"${NEW_VN}\"}" \
               "$PANEL_URL?action=set_rebrand_status&reseller_id=$RESELLER_ID&app_type=$APP_TYPE"
           else
-            curl -s -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
+            curl -s --retry 5 --retry-delay 5 --retry-all-errors -X POST -H "X-Auth-Token: $REBRAND_TOKEN" -H "Content-Type: application/json" \
               -d "{\"reseller_id\":\"${RESELLER_ID}\",\"status\":\"error\",\"app_type\":\"${APP_TYPE}\"}" \
               "$PANEL_URL?action=set_rebrand_status&reseller_id=$RESELLER_ID&app_type=$APP_TYPE"
           fi
