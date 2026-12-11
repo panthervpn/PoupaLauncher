@@ -90,20 +90,7 @@ jobs:
             sed -i -E "s|^([[:space:]]*versionName:[[:space:]]*).*|\1'${NEW_VN}'|" app_extraido/apktool.yml
 
             for SMALI_FILE in $(find app_extraido -path "*/x6/g.smali"); do
-              python3 -c '
-import re, sys
-path, new_hex = sys.argv[1], sys.argv[2]
-with open(path, "r", encoding="utf-8") as f:
-    txt = f.read()
-pattern = r"(const(?:/16|/high16)?\s+v4,\s+0x[0-9a-fA-F]+)(\s+(?:\.line\s+\d+\s+)*invoke-static\s+\{v4\},\s+Lcom/th/launcher/data/network/PanelApiClient;->checkLauncherUpdateHttp\(I\)Ll6/c;)"
-new_txt, count = re.subn(pattern, r"const v4, " + new_hex + r"\2", txt, count=1)
-if count == 0:
-    print("ERRO: chamada checkLauncherUpdateHttp nao encontrada em " + path, file=sys.stderr)
-    sys.exit(1)
-with open(path, "w", encoding="utf-8") as f:
-    f.write(new_txt)
-print(f"DEBUG: {path} atualizado para const v4, {new_hex}")
-' "$SMALI_FILE" "$NEW_VC_HEX"
+              python3 -c 'import re, sys; p, h = sys.argv[1], sys.argv[2]; t = open(p, encoding="utf-8").read(); nt, n = re.subn(r"(const(?:/16|/high16)?\s+v4,\s+0x[0-9a-fA-F]+)(\s+(?:\.line\s+\d+\s+)*invoke-static\s+\{v4\},\s+Lcom/th/launcher/data/network/PanelApiClient;->checkLauncherUpdateHttp\(I\)Ll6/c;)", r"const v4, " + h + r"\2", t, count=1); assert n > 0, "chamada checkLauncherUpdateHttp nao encontrada em " + p; open(p, "w", encoding="utf-8").write(nt); print(f"DEBUG: {p} atualizado para const v4, {h}")' "$SMALI_FILE" "$NEW_VC_HEX"
             done
 
             echo "NEW_VC=$NEW_VC" >> "$GITHUB_ENV"
