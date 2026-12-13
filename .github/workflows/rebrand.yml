@@ -82,7 +82,13 @@ jobs:
             CUR_VC=$(grep -E '^[[:space:]]*versionCode:' app_extraido/apktool.yml | head -n1 | sed -E "s/.*versionCode:[[:space:]]*'?([0-9]+)'?.*/\1/")
             if [ -z "$CUR_VC" ]; then CUR_VC=106; fi
             RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+            TS_VC=$(($(date -u +%s) - 1577836800))
             NEW_VC=$((CUR_VC + RUN_NUM))
+            if [ "$TS_VC" -gt "$NEW_VC" ]; then NEW_VC="$TS_VC"; fi
+            PREV_VC=$(curl -sS --max-time 15 -H "X-Auth-Token: $REBRAND_TOKEN" "$PANEL_URL?action=get_rebrand_link&reseller_id=$RESELLER_ID" | jq -r '.version_code // 0' 2>/dev/null || echo 0)
+            if [[ "$PREV_VC" =~ ^[0-9]+$ ]] && [ "$PREV_VC" -ge "$NEW_VC" ]; then
+              NEW_VC=$((PREV_VC + 1))
+            fi
             NEW_VN="v$(date -u +%Y%m%d-%H%M)"
             NEW_VC_HEX=$(printf '0x%x' "$NEW_VC")
 
