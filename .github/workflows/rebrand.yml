@@ -89,19 +89,14 @@ jobs:
             if [[ "$PREV_VC" =~ ^[0-9]+$ ]] && [ "$PREV_VC" -ge "$NEW_VC" ]; then
               NEW_VC=$((PREV_VC + 1))
             fi
-            NEW_VN="v$(date -u +%Y%m%d-%H%M)"
-            NEW_VC_HEX=$(printf '0x%x' "$NEW_VC")
+            NEW_VN="$(date -u +%Y%m%d-%H%M)"
 
-            sed -i -E "s|^([[:space:]]*versionCode:[[:space:]]*).*|\1'${NEW_VC}'|" app_extraido/apktool.yml
-            sed -i -E "s|^([[:space:]]*versionName:[[:space:]]*).*|\1'${NEW_VN}'|" app_extraido/apktool.yml
-
-            for SMALI_FILE in $(find app_extraido -path "*/x6/g.smali"); do
-              python3 -c 'import re, sys; p, h = sys.argv[1], sys.argv[2]; t = open(p, encoding="utf-8").read(); nt, n = re.subn(r"(const(?:/16|/high16)?\s+v4,\s+0x[0-9a-fA-F]+)(\s+(?:\.line\s+\d+\s+)*invoke-static\s+\{v4\},\s+Lcom/th/launcher/data/network/PanelApiClient;->checkLauncherUpdateHttp\(I\)Ll6/c;)", r"const v4, " + h + r"\2", t, count=1); assert n > 0, "chamada checkLauncherUpdateHttp nao encontrada em " + p; open(p, "w", encoding="utf-8").write(nt); print(f"DEBUG: {p} atualizado para const v4, {h}")' "$SMALI_FILE" "$NEW_VC_HEX"
-            done
+            sed -i -E "s|^([[:space:]]*versionCode:[[:space:]]*).*|\1${NEW_VC}|" app_extraido/apktool.yml
+            sed -i -E "s|^([[:space:]]*versionName:[[:space:]]*).*|\1${NEW_VN}|" app_extraido/apktool.yml
 
             echo "NEW_VC=$NEW_VC" >> "$GITHUB_ENV"
             echo "NEW_VN=$NEW_VN" >> "$GITHUB_ENV"
-            echo "DEBUG: NEW_VC=$NEW_VC ($NEW_VC_HEX) NEW_VN=$NEW_VN"
+            echo "DEBUG: NEW_VC=$NEW_VC NEW_VN=$NEW_VN"
 
             ASSETS=""
             for TRY in 1 2 3 4 5 6; do
